@@ -1,0 +1,17 @@
+# Compiled binaries
+server
+*.exe
+*.o
+*.out
+
+# Build directories
+build/
+cmake-build-*/
+
+# Editor settings
+.vscode/
+.idea/
+
+# Temporary files
+*.log
+*.swp
