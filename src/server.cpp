@@ -4,6 +4,7 @@
 #include <cerrno>
 #include <string>
 #include <cstddef>
+#include <sstream>
 
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -11,6 +12,18 @@
 #include <unistd.h>
 
 
+class HttpRequest{
+private:
+    std::string method;
+    std::string path;
+    std::string version;
+public:
+    bool parse(const std::string& request);
+
+    const std::string& get_method() const;
+    const std::string& get_path() const;
+    const std::string& get_version() const;
+};
 
 
 // Send all bytes to the client
@@ -43,6 +56,41 @@ bool send_all(int client_fd, const char* buffer, ssize_t length) {
     }
 
     return total_sent == length;
+}
+
+bool HttpRequest::parse(const std::string& request){
+    std::istringstream request_stream(request);
+    std::string request_line;
+
+    if (!std::getline(request_stream, request_line)){
+        return false;
+    }
+
+    std::istringstream line_stream(request_line);
+
+    if (!(line_stream >> method >> path >> version)){
+        return false;
+    }
+
+    std::string extra;
+    if (line_stream >> extra) {
+        return false;
+    }
+
+    return true;
+
+}
+
+const std::string& HttpRequest::get_method() const {
+    return method;
+}
+
+const std::string& HttpRequest::get_path() const {
+    return path;
+}
+
+const std::string& HttpRequest::get_version() const {
+    return version;
 }
 
 
@@ -100,6 +148,17 @@ void handle_client(int client_fd) {
     std::cout << "Received: ";
     std::cout << request << std::endl;
     std::cout << std::endl;
+
+    HttpRequest parsed;
+
+    if (!parsed.parse(request)) {
+        std::cerr << "Failed to parse HTTP request" << std::endl;
+        return;
+    }
+
+    std::cout << "Method: " << parsed.get_method() << std::endl;
+    std::cout << "Path: " << parsed.get_path() << std::endl;
+    std::cout << "Version: " << parsed.get_version() << std::endl;
 
     std::string body = "<h1>Hello world</h1>";
     std::string response;
