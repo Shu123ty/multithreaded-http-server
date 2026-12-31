@@ -2,11 +2,15 @@
 #include <iostream>
 #include <cstdio>
 #include <cerrno>
+#include <string>
+#include <cstddef>
 
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+
+
 
 
 // Send all bytes to the client
@@ -45,7 +49,10 @@ bool send_all(int client_fd, const char* buffer, ssize_t length) {
 // Handle communication with a connected client
 void handle_client(int client_fd) {
     char buffer[1024];
+    std::string request;
 
+    constexpr std::size_t MAX_HEADER_SIZE = 8192;
+    
     while (true) {
         ssize_t bytes_received = recv(
             client_fd,
@@ -55,21 +62,30 @@ void handle_client(int client_fd) {
         );
 
         if (bytes_received > 0) {
-            std::cout << "Received: ";
-            std::cout.write(buffer, bytes_received);
-            std::cout << std::endl;
 
-            if (!send_all(client_fd, buffer, bytes_received)) {
-                std::cerr << "Failed to send complete data" << std::endl;
+            request.append(buffer, bytes_received);
+
+            std:: size_t header_end = request.find("\r\n\r\n");
+            if (header_end != std::string::npos){
+                if (header_end + 4 > MAX_HEADER_SIZE){
+                    std:: cerr << "HTTP header too large" << std:: endl;
+                    return;
+                }
+
+                request.resize(header_end + 4);
                 break;
             }
 
-            std::cout << "Bytes sent: "
-                      << bytes_received << std::endl;
+            
+            if (request.size() >= MAX_HEADER_SIZE){
+                std::cerr << "HTTP header too large" << std::endl;
+                return;
+            }
+            
         }
         else if (bytes_received == 0) {
             std::cout << "Client disconnected" << std::endl;
-            break;
+            return;
         }
         else {
             if (errno == EINTR) {
@@ -77,9 +93,40 @@ void handle_client(int client_fd) {
             }
 
             std::perror("Receive failed");
-            break;
+                return;
         }
     }
+
+    std::cout << "Received: ";
+    std::cout << request << std::endl;
+    std::cout << std::endl;
+
+    std::string body = "<h1>Hello world</h1>";
+    std::string response;
+
+    // Status line
+    response.append("HTTP/1.1 200 OK\r\n");
+
+    // Response headers
+    response.append("Content-Type: text/html\r\n");
+    response.append("Content-Length: " + std::to_string(body.size()) + "\r\n");
+    response.append("Connection: close\r\n");
+
+    // End of headers
+    response.append("\r\n");
+
+    // Response body
+    response.append(body);
+
+    // Send complete response
+    if (!send_all(client_fd, response.c_str(), response.size())) {
+        std::cerr << "Failed to send HTTP response" << std::endl;
+        return;
+    }
+
+    std::cout << "HTTP response sent successfully" << std::endl;
+
+
 }
 
 
