@@ -25,6 +25,20 @@ public:
     const std::string& get_version() const;
 };
 
+class HttpResponse {
+private:
+    int status_code = 200;
+    std::string reason_phrase = "OK";
+    std::string content_type = "text/html";
+    std::string body;
+
+public:
+    void set_status(int code, const std::string& reason);
+    void set_content_type(const std::string& type);
+    void set_body(const std::string& content);
+    std::string serialize() const;
+};
+
 
 // Send all bytes to the client
 bool send_all(int client_fd, const char* buffer, ssize_t length) {
@@ -56,6 +70,40 @@ bool send_all(int client_fd, const char* buffer, ssize_t length) {
     }
 
     return total_sent == length;
+}
+
+void HttpResponse::set_status(int code, const std::string& reason) {
+    status_code = code;
+    reason_phrase = reason;
+}
+
+void HttpResponse::set_content_type(const std::string& type) {
+    content_type = type;
+}
+
+void HttpResponse::set_body(const std::string& content) {
+    body = content;
+}
+
+std::string HttpResponse::serialize() const {
+    std::string response;
+
+    // Status line
+    response.append("HTTP/1.1 " + std::to_string(status_code)
+                    + " " + reason_phrase + "\r\n");
+
+    // Response headers
+    response.append("Content-Type: " + content_type + "\r\n");
+    response.append("Content-Length: " + std::to_string(body.size()) + "\r\n");
+    response.append("Connection: close\r\n");
+
+    // End of headers
+    response.append("\r\n");
+
+    // Response body
+    response.append(body);
+
+    return response;
 }
 
 bool HttpRequest::parse(const std::string& request){
@@ -160,24 +208,16 @@ void handle_client(int client_fd) {
     std::cout << "Path: " << parsed.get_path() << std::endl;
     std::cout << "Version: " << parsed.get_version() << std::endl;
 
-    std::string body = "<h1>Hello world</h1>";
-    std::string response;
+    HttpResponse http_response;
 
-    // Status line
-    response.append("HTTP/1.1 200 OK\r\n");
+    http_response.set_status(200, "OK");
+    http_response.set_content_type("text/html");
+    http_response.set_body("<h1>Hello world</h1>");
 
-    // Response headers
-    response.append("Content-Type: text/html\r\n");
-    response.append("Content-Length: " + std::to_string(body.size()) + "\r\n");
-    response.append("Connection: close\r\n");
+    // Serialize the response
+    std::string response = http_response.serialize();
 
-    // End of headers
-    response.append("\r\n");
-
-    // Response body
-    response.append(body);
-
-    // Send complete response
+    // Send the complete response
     if (!send_all(client_fd, response.c_str(), response.size())) {
         std::cerr << "Failed to send HTTP response" << std::endl;
         return;
